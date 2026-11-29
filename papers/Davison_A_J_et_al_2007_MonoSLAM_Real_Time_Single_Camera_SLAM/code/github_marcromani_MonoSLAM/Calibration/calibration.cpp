@@ -8,6 +8,7 @@
 #include "opencv2/calib3d/calib3d.hpp"
 #include "opencv2/highgui/highgui.hpp"
 #include "opencv2/imgproc/imgproc.hpp"
+#include "../common/capture_options.hpp"
 
 using namespace cv;
 using namespace std;
@@ -23,16 +24,16 @@ void requestStop(int) {
 }
 
 bool getOptions(int argc, char *argv[], int& rows, int& cols, double& squareSize, double& tol,
-                string& filename);
+                string& filename, mono_cli::CaptureOptions& capture, int& targetSamples,
+                double& sampleInterval);
 void printUsage(const char *execName);
-bool readFrame(VideoCapture& cap, Mat& frame);
 
 vector<Point3f> computeObjPoints(Size patternSize, double squareSize);
-bool addCornerPoints(const Mat& image, int rows, int cols, double squareSize,
+bool addCornerPoints(Mat& image, int rows, int cols, double squareSize,
                      vector<vector<Point2f>>& imagePoints,
                      vector<vector<Point3f>>& objectPoints);
 
-int main(int argc, char *argv[]) {
+int runCalibration(int argc, char *argv[]) {
 
     signal(SIGINT, requestStop);
     signal(SIGTERM, requestStop);
@@ -40,14 +41,33 @@ int main(int argc, char *argv[]) {
     int rows, cols;
     double squareSize, tol;
     string filename;
+    mono_cli::CaptureOptions capture;
+    int targetSamples = 20;
+    double sampleInterval = 2.0;
 
     tol = 1.5; // Допустимая ошибка перепроецирования образца по умолчанию
 
-    if (!getOptions(argc, argv, rows, cols, squareSize, tol, filename)) {
+    if (mono_cli::helpRequested(argc, argv)) {
+        printUsage(argv[0]);
+        return 0;
+    }
+    if (mono_cli::diagnosticsRequested(argc, argv))
+        return 0;
+
+    if (!getOptions(argc, argv, rows, cols, squareSize, tol, filename, capture,
+                    targetSamples, sampleInterval)) {
 
         printUsage(argv[0]);
-        return -1;
+        return 1;
     }
+
+    if (filename.find("/dev/") == 0) {
+        cerr << "The last positional argument is an OUTPUT FILE, not a camera. "
+                "Use camera.xml --camera /dev/video0 instead." << endl;
+        return 1;
+    }
+    if (!mono_cli::guiAvailable(capture))
+        return 1;
 
     if (filename.size() < 4 || filename.compare(filename.size() - 4, 4, ".xml") != 0)
         filename += string(".xml");
@@ -56,65 +76,76 @@ int main(int argc, char *argv[]) {
          << " chessboard with a square size of " << squareSize << " meters" << endl
          << "Sample reprojection error tolerance is set to " << tol << " pixels" << endl
          << "Camera settings will be saved to \"" << filename << "\"" << endl
+         << "Looking for " << cols - 1 << "x" << rows - 1
+         << " INNER corners (" << cols << "x" << rows << " SQUARES)." << endl
+         << "Input: " << capture.source << endl
          << "Press S, Enter or Esc in the camera window to calibrate and save." << endl
-         << "The program will also save automatically after 20 accepted samples." << endl;
+         << "The program will save automatically after " << targetSamples
+         << " accepted samples (at least 6 are required)." << endl;
 
     // Инициализируем устройство видеопотока.
-    VideoCapture cap(0);
-
-    if (!cap.isOpened()) {
-
-        cerr << "Could not open camera 0" << endl;
-        return -1;
-    }
+    VideoCapture cap;
+    if (!mono_cli::openCapture(cap, capture))
+        return 1;
 
     // Создаём окно.
     string window = "Camera Calibration";
-    namedWindow(window, WINDOW_AUTOSIZE);
+    bool windowWasVisible = false;
+    if (!capture.headless)
+        namedWindow(window, WINDOW_AUTOSIZE);
 
     Mat frame, patternFrame;
     vector<vector<Point2f>> imagePoints;
     vector<vector<Point3f>> objectPoints;
 
     // Создаём изображение для показа.
-    if (!readFrame(cap, frame)) {
+    if (!mono_cli::readFrame(cap, frame, capture.video)) {
 
         cerr << "Camera opened but did not provide a valid frame" << endl;
-        return -1;
+        return 1;
     }
 
-    Mat showFrame(frame.rows, 2*frame.cols, frame.type());
+    Mat showFrame = Mat::zeros(frame.rows, 2*frame.cols, frame.type());
+    const Size imageSize = frame.size();
+    const double fps = cap.get(CAP_PROP_FPS) > 0 ? cap.get(CAP_PROP_FPS) : 30.0;
 
-    const int targetSamples = 20;
     int i = 0;
+    int frameCount = 0;
     chrono::time_point<clock_> t0 = clock_::now();
+    double lastSampleTime = -sampleInterval;
 
     while (true) {
 
-        if (!readFrame(cap, frame)) {
-
-            cerr << endl << "Could not read a valid camera frame; finishing capture" << endl;
+        if (frameCount > 0 && !mono_cli::readFrame(cap, frame, capture.video)) {
+            cout << endl << (capture.video ? "End of video." : "Could not read a camera frame.")
+                 << " Finishing capture." << endl;
             break;
+        }
+        ++frameCount;
+        if (frame.size() != imageSize) {
+            cerr << "Frame size changed during calibration; use one capture resolution." << endl;
+            return 1;
         }
 
         if (showFrame.rows != frame.rows || showFrame.cols != 2 * frame.cols ||
             showFrame.type() != frame.type())
-            showFrame = Mat(frame.rows, 2 * frame.cols, frame.type());
+            showFrame = Mat::zeros(frame.rows, 2 * frame.cols, frame.type());
 
         frame.copyTo(showFrame(Rect(0, 0, frame.cols, frame.rows)));
 
-        double elapsed = chrono::duration_cast<second_>(clock_::now() - t0).count();
+        const double sampleTime = capture.video ? (frameCount - 1) / fps :
+            chrono::duration_cast<second_>(clock_::now() - t0).count();
 
         // Оставляем несколько секунд между захватами шаблона.
-        if (elapsed > 2) {
+        if (sampleTime - lastSampleTime >= sampleInterval) {
 
             frame.copyTo(patternFrame);
 
             if (addCornerPoints(patternFrame, rows, cols, squareSize, imagePoints, objectPoints)) {
 
-                patternFrame.copyTo(showFrame(Rect(frame.cols-1, 0, frame.cols, frame.rows)));
-                cout << "\r" << ++i << " samples captured" << flush;
-                t0 = clock_::now();
+                patternFrame.copyTo(showFrame(Rect(frame.cols, 0, frame.cols, frame.rows)));
+                cout << ++i << " samples captured" << endl;
+                lastSampleTime = sampleTime;
 
                 if (i >= targetSamples) {
 
@@ -124,9 +155,14 @@ int main(int argc, char *argv[]) {
             }
         }
 
-        imshow(window, showFrame);
-
-        int key = waitKey(1) & 0xff;
+        int key = -1;
+        if (!capture.headless) {
+            putText(showFrame, "Samples: " + to_string(i) + "/" + to_string(targetSamples) +
+                    " | inner corners: " + to_string(cols - 1) + "x" + to_string(rows - 1),
+                    Point(10, 25), FONT_HERSHEY_SIMPLEX, 0.55, Scalar(0, 0, 255), 1);
+            imshow(window, showFrame);
+            key = waitKey(1) & 0xff;
+        }
 
         if (key == 27 || key == 10 || key == 13 || key == 's' || key == 'S') {
 
@@ -134,7 +170,7 @@ int main(int argc, char *argv[]) {
             break;
         }
 
-        if (getWindowProperty(window, WND_PROP_VISIBLE) < 1) {
+        if (!capture.headless && mono_cli::windowClosed(window, windowWasVisible)) {
 
             cout << endl << "Camera window closed; calibrating and saving..." << endl;
             break;
@@ -145,20 +181,24 @@ int main(int argc, char *argv[]) {
             cout << endl << "Stop requested; calibrating and saving..." << endl;
             break;
         }
+        if (capture.maxFrames && frameCount >= capture.maxFrames)
+            break;
     }
 
     cap.release();
-    destroyWindow(window);
+    if (!capture.headless)
+        destroyAllWindows();
 
-    if (i == 0) {
+    if (i < 6) {
 
-        cout << "Calibration canceled: no samples to work with" << endl;
-        return -1;
+        cerr << "Calibration canceled: captured " << i << " samples; at least 6 are required. "
+             << "Show the entire board, check SQUARES versus INNER corners, and move it "
+                "between different positions and tilts. No calibration was saved." << endl;
+        return 1;
     }
 
     cout << endl;
 
-    Size imageSize = frame.size();
     Mat cameraMat, distCoeffs, stdDevIntrinsics, stdDevExtrinsics, perViewErrors;
     vector<Mat> rvecs, tvecs;
 
@@ -178,9 +218,9 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    if (newImagePoints.empty()) {
+    if (newImagePoints.size() < 6) {
 
-        cout << "Warning: every sample exceeds the reprojection-error tolerance; "
+        cout << "Warning: fewer than 6 samples meet the reprojection-error tolerance; "
              << "saving the calibration computed from all samples" << endl;
     } else if (newImagePoints.size() < imagePoints.size()) {
 
@@ -219,43 +259,55 @@ int main(int argc, char *argv[]) {
     }
 
     cout << "Camera settings saved to \"" << filename << "\"" << endl;
+    return 0;
 }
 
 bool getOptions(int argc, char *argv[], int& rows, int& cols, double& squareSize, double& tol,
-                string& filename) {
-
-    // Ищем параметр справки.
-    for (int i = 1; i < argc; i++)
-        if (string(argv[i]) == "-h" || string(argv[i]) == "--help")
-            return false;
-
-    // Проверяем количество входных параметров.
-    if (argc != 5 && argc != 6)
-        return false;
-
-    rows = (int) strtol(argv[1], NULL, 10);
-    if (rows == 0 || errno == ERANGE) return false;
-
-    cols = (int) strtol(argv[2], NULL, 10);
-    if (cols == 0 || errno == ERANGE) return false;
-
-    squareSize = strtod(argv[3], NULL);
-    if (squareSize == 0 || errno == ERANGE) return false;
-
-    if (argc == 6) {
-
-        tol = strtod(argv[4], NULL);
-        if (tol == 0 || errno == ERANGE) return false;
+                string& filename, mono_cli::CaptureOptions& capture, int& targetSamples,
+                double& sampleInterval) {
+    vector<string> positional;
+    for (int i = 1; i < argc; ++i) {
+        const string arg = argv[i];
+        if (arg == "--samples" || arg == "--sample-interval") {
+            if (++i >= argc)
+                return false;
+            if (arg == "--samples" && !mono_cli::integer(argv[i], targetSamples, 6))
+                return false;
+            if (arg == "--sample-interval" && !mono_cli::number(argv[i], sampleInterval))
+                return false;
+        } else if (arg.find("--") == 0) {
+            if (!mono_cli::captureOption(i, argc, argv, capture))
+                return false;
+        } else {
+            positional.push_back(arg);
+        }
     }
-
-    filename = (argc == 6) ? argv[5] : argv[4];
-
+    if (positional.size() != 4 && positional.size() != 5)
+        return false;
+    if (!mono_cli::integer(positional[0], rows, 3) ||
+        !mono_cli::integer(positional[1], cols, 3) ||
+        !mono_cli::number(positional[2], squareSize) || squareSize == 0)
+        return false;
+    if (positional.size() == 5 &&
+        (!mono_cli::number(positional[3], tol) || tol == 0))
+        return false;
+    filename = positional.back();
     return true;
 }
 
 void printUsage(const char *execName) {
 
-    cerr << "Usage: " << execName << " rows cols square_size [tol] filename (-h, --help for help)" << endl;
+    cout << "Usage: " << execName << " rows cols square_size [tol] output.xml [options]\n"
+         << "rows/cols count SQUARES; the detected INNER corners are (cols-1)x(rows-1).\n"
+         << "square_size is measured in meters. Default tolerance: 1.5 pixels.\n"
+         << "  --camera 0|/dev/videoN  Camera source (default: 0)\n"
+         << "  --video PATH           Video file or image sequence pattern\n"
+         << "  --headless             Do not create GUI windows\n"
+         << "  --samples N            Target views, at least 6 (default: 20)\n"
+         << "  --sample-interval SEC  Delay between accepted views (default: 2)\n"
+         << "  --max-frames N         Stop after N frames\n"
+         << "  --diagnostics          Print OpenCV GUI build info and session variables\n"
+         << "  -h, --help             Show this help\n";
 }
 
 vector<Point3f> computeObjPoints(Size patternSize, double squareSize) {
@@ -273,7 +325,7 @@ vector<Point3f> computeObjPoints(Size patternSize, double squareSize) {
     return objPoints;
 }
 
-bool addCornerPoints(const Mat& image, int rows, int cols, double squareSize,
+bool addCornerPoints(Mat& image, int rows, int cols, double squareSize,
                      vector<vector<Point2f>>& imagePoints,
                      vector<vector<Point3f>>& objectPoints) {
 
@@ -310,18 +362,11 @@ bool addCornerPoints(const Mat& image, int rows, int cols, double squareSize,
     return patternFound;
 }
 
-bool readFrame(VideoCapture& cap, Mat& frame) {
-
-    const int maxAttempts = 30;
-
-    for (int attempt = 0; attempt < maxAttempts; attempt++) {
-
-        if (cap.read(frame) && !frame.empty())
-            return true;
-
-        frame.release();
-        this_thread::sleep_for(chrono::milliseconds(20));
+int main(int argc, char* argv[]) {
+    try {
+        return runCalibration(argc, argv);
+    } catch (const exception& error) {
+        cerr << "Calibration failed: " << error.what() << endl;
+        return 1;
     }
-
-    return false;
 }

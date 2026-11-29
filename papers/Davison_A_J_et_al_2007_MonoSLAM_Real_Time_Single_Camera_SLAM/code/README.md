@@ -1,5 +1,7 @@
 # Реализации MonoSLAM
 
+Для `github_marcromani_MonoSLAM` добавлены актуальная [инструкция Ubuntu](UBUNTU.md), [контейнер](containers/README.md) и [отчёт проверок](containers/BUILD_VERIFICATION.md).
+
 | Каталог | Происхождение | Что перенесено |
 | --- | --- | --- |
 | `legacy/` | Старый SceneLib/MonoSLAMGlow и зависимости | Исходники, локальный CMake и настройки камеры; версию архивов и лицензии нужно уточнить |
@@ -17,13 +19,13 @@ cmake -S papers/Davison_A_J_et_al_2007_MonoSLAM_Real_Time_Single_Camera_SLAM/cod
 cmake --build build/monoslam --parallel
 ```
 
-Это команды по импортированному CMake, а не отчёт об успешной сборке. Ожидаемые цели: `monoslam` и `calibration`, исполняемые файлы в `build/monoslam/bin/`. Аргументы запуска, калибровку и ограничения сначала сверь с исходниками и заметкой [[MonoSLAM_сборка_калибровка_и_запуск]].
+Исполняемые файлы: `build/monoslam/bin/monoslam` и `build/monoslam/bin/calibration`. Для проверки без физической камеры выполни `ctest --test-dir build/monoslam --output-on-failure`. Команды реальной калибровки и запуска приведены в [UBUNTU.md](UBUNTU.md). Исторические заметки могут содержать старый синтаксис аргументов.
 
 Исходная тестовая последовательность остаётся в прежнем проекте: `/Users/m/Desktop/SLAM_V_SLAM/monoslam_code/TestSeqMonoSLAM`. При использовании размести её в `data/monoslam/TestSeqMonoSLAM/` и передай новый путь приложению. Реальные записи в Git не добавлены.
 
 ## Контейнеры
 
-В `containers/` пока есть только описание следующего шага. После проверенной сборки каждой реализации добавляется отдельный Dockerfile. `legacy/` с GLOW/OpenGL и ROS-реализация имеют другие зависимости, поэтому их окружение нужно проверять отдельно.
+В `containers/` находится Dockerfile Ubuntu 24.04 для `github_marcromani_MonoSLAM` и скрипт сборки/запуска с камерой, X11/XWayland либо записью без GUI. `legacy/` с GLOW/OpenGL и ROS-реализация используют другие зависимости и этим контейнером не собираются.
 
 ## Лицензии
 

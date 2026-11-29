@@ -24,6 +24,7 @@ endif()
 find_package(OpenCV 4 REQUIRED COMPONENTS
     core
     imgproc
+    imgcodecs
     highgui
     calib3d
     videoio
@@ -52,7 +53,6 @@ target_compile_options(monoslam_core
     PRIVATE
         -Wall
         $<$<CONFIG:Release>:-O3>
-        $<$<CONFIG:Release>:-march=native>
         $<$<CONFIG:Release>:-funroll-loops>
 )
 
@@ -83,6 +83,24 @@ target_compile_options(calibration
     PRIVATE
         -Wall
         $<$<CONFIG:Release>:-O3>
-        $<$<CONFIG:Release>:-march=native>
         $<$<CONFIG:Release>:-funroll-loops>
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_executable(monoslam_test_data tests/generate_test_data.cpp)
+    target_link_libraries(monoslam_test_data PRIVATE ${OpenCV_LIBS})
+    target_include_directories(monoslam_test_data PRIVATE ${OpenCV_INCLUDE_DIRS})
+    add_test(NAME cli_and_synthetic_video
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration_test.py
+            $<TARGET_FILE:calibration> $<TARGET_FILE:monoslam> $<TARGET_FILE:monoslam_test_data>
+            ${CMAKE_CURRENT_BINARY_DIR}/smoke-data)
+    set_tests_properties(cli_and_synthetic_video PROPERTIES TIMEOUT 120)
+    add_executable(window_visibility_test tests/window_visibility_test.cpp)
+    target_link_libraries(window_visibility_test PRIVATE ${OpenCV_LIBS})
+    target_include_directories(window_visibility_test PRIVATE ${OpenCV_INCLUDE_DIRS})
+    add_test(NAME window_visibility_regression COMMAND window_visibility_test)
+endif()
+
+install(TARGETS monoslam calibration RUNTIME DESTINATION bin)

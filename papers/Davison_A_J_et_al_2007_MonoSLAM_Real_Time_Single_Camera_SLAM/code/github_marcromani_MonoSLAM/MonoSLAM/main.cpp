@@ -13,6 +13,7 @@
 #include "map.hpp"
 #include "quaternion.hpp"
 #include "util.hpp"
+#include "../common/capture_options.hpp"
 
 using namespace cv;
 using namespace std;
@@ -21,22 +22,29 @@ typedef chrono::duration<double, ratio<1, 1>> seconds_;
 typedef chrono::high_resolution_clock clock_;
 
 bool getOptions(int argc, char *argv[], string& cameraFile, int& patternRows, int& patternCols,
-                double& squareSize);
+                double& squareSize, mono_cli::CaptureOptions& capture);
 void printUsage(const char *execName);
 
-bool readFrame(VideoCapture& cap, Mat& frame);
-
-int main(int argc, char *argv[]) {
+int runMonoSLAM(int argc, char *argv[]) {
 
     string cameraFile;
     int patternRows, patternCols;
     double squareSize;
+    mono_cli::CaptureOptions capture;
 
-    if (!getOptions(argc, argv, cameraFile, patternRows, patternCols, squareSize)) {
+    if (mono_cli::helpRequested(argc, argv)) {
+        printUsage(argv[0]);
+        return 0;
+    }
+    if (mono_cli::diagnosticsRequested(argc, argv))
+        return 0;
+    if (!getOptions(argc, argv, cameraFile, patternRows, patternCols, squareSize, capture)) {
 
         printUsage(argv[0]);
-        return -1;
+        return 1;
     }
+    if (!mono_cli::guiAvailable(capture))
+        return 1;
 
     FileStorage fs(cameraFile, FileStorage::READ);
 
@@ -54,6 +62,20 @@ int main(int argc, char *argv[]) {
     fs["Distortion_Coefficients"] >> distCoeffs;
 
     fs.release();
+    if (frameSize.width <= 0 || frameSize.height <= 0 || K.rows != 3 || K.cols != 3 ||
+        K.channels() != 1 || distCoeffs.total() != 5 || distCoeffs.channels() != 1) {
+        cerr << "Invalid calibration: expected Image_Size, a 3x3 Intrinsic_Matrix "
+                "and 5 Distortion_Coefficients." << endl;
+        return 1;
+    }
+    K.convertTo(K, CV_64F);
+    distCoeffs = distCoeffs.reshape(1, 1).clone();
+    distCoeffs.convertTo(distCoeffs, CV_64F);
+    if (!checkRange(K) || !checkRange(distCoeffs) ||
+        K.at<double>(0, 0) <= 0 || K.at<double>(1, 1) <= 0) {
+        cerr << "Calibration contains invalid focal lengths or non-finite values." << endl;
+        return 1;
+    }
 
     int patchSize = 22;
     int minDensity = 8;
@@ -77,15 +99,11 @@ int main(int argc, char *argv[]) {
                        });
 
     // Инициализируем устройство видеопотока.
-    VideoCapture cap(0);
+    VideoCapture cap;
+    if (!mono_cli::openCapture(cap, capture))
+        return 1;
 
-    if (!cap.isOpened()) {
-
-        cerr << "Could not open camera 0" << endl;
-        return -1;
-    }
-
-    if (frameSize.width > 0 && frameSize.height > 0) {
+    if (!capture.video) {
 
         cap.set(CAP_PROP_FRAME_WIDTH, frameSize.width);
         cap.set(CAP_PROP_FRAME_HEIGHT, frameSize.height);
@@ -93,55 +111,86 @@ int main(int argc, char *argv[]) {
 
     // Создаём окно.
     string window = "MonoSLAM";
-    namedWindow(window, WINDOW_AUTOSIZE);
+    bool windowWasVisible = false;
+    if (!capture.headless)
+        namedWindow(window, WINDOW_AUTOSIZE);
 
     Mat frame, gray;
 
     bool init = false;
+    int frameCount = 0;
+    int trackingFrames = 0;
+    const double fps = cap.get(CAP_PROP_FPS) > 0 ? cap.get(CAP_PROP_FPS) : 30.0;
+    cout << "Input: " << capture.source << ". Looking for "
+         << patternCols - 1 << "x" << patternRows - 1 << " INNER corners to initialize." << endl;
 
     chrono::time_point<clock_> t0;
 
     for (;;) {
 
-        if (!readFrame(cap, frame)) {
-
-            cerr << "Camera opened but did not provide a valid frame" << endl;
+        if (capture.maxFrames && frameCount >= capture.maxFrames) {
+            cerr << "Frame limit reached before map initialization." << endl;
             break;
+        }
+        if (!mono_cli::readFrame(cap, frame, capture.video)) {
+            cerr << (capture.video ? "End of video before map initialization." :
+                                     "Camera did not provide a valid frame.") << endl;
+            break;
+        }
+        ++frameCount;
+        if (frame.size() != frameSize) {
+            cerr << "Frame size " << frame.size() << " does not match calibration "
+                 << frameSize << ". Calibrate at the same resolution." << endl;
+            return 1;
         }
 
         t0 = clock_::now();
 
-        imshow(window, frame);
+        if (!capture.headless)
+            imshow(window, frame);
 
         cvtColor(frame, gray, COLOR_BGR2GRAY);
 
         if ((init = map.initMap(gray, patternSize, squareSize, var)))
             break;
 
-        if (waitKey(1) == 27)
+        if (!capture.headless && (waitKey(1) == 27 ||
+                                  mono_cli::windowClosed(window, windowWasVisible)))
             break;
     }
 
-    if (!init)
-        return 0;
+    if (!init) {
+        cerr << "Map not initialized. Show the entire checkerboard with the requested "
+                "number of inner corners." << endl;
+        return 1;
+    }
+    cout << "Map initialized with " << map.features.size() << " features." << endl;
 
     chrono::time_point<clock_> t1;
 
     for (;;) {
+        if (capture.maxFrames && frameCount >= capture.maxFrames)
+            break;
 
         cout << "Visible features: "
              << map.numVisibleFeatures << "/" << map.features.size() << endl;
 
         map.trackNewCandidates(gray);
 
-        if (!readFrame(cap, frame)) {
+        if (!mono_cli::readFrame(cap, frame, capture.video)) {
 
             cerr << "Could not read a valid camera frame; stopping MonoSLAM" << endl;
             break;
         }
+        ++frameCount;
+        if (frame.size() != frameSize) {
+            cerr << "Frame resolution changed; stopping MonoSLAM." << endl;
+            return 1;
+        }
 
         t1 = clock_::now();
-        double dt = chrono::duration_cast<seconds_>(t1 - t0).count();
+        const double dt = capture.video ? 1.0 / fps :
+            chrono::duration_cast<seconds_>(t1 - t0).count();
         t0 = t1;
 
         cvtColor(frame, gray, COLOR_BGR2GRAY);
@@ -149,57 +198,57 @@ int main(int argc, char *argv[]) {
 
         map.predict(dt);
         map.update(gray, frame);
+        ++trackingFrames;
 
-        imshow(window, frame);
+        if (!capture.headless)
+            imshow(window, frame);
 
-        if (waitKey(1) == 27)
+        if (!capture.headless && (waitKey(1) == 27 ||
+                                  mono_cli::windowClosed(window, windowWasVisible)))
             break;
     }
+    if (!capture.headless)
+        destroyAllWindows();
+    cout << "Processed " << frameCount << " frames; tracking updates: " << trackingFrames << endl;
+    return 0;
 }
 
 bool getOptions(int argc, char *argv[], string& cameraFile, int& patternRows, int& patternCols,
-                double& squareSize) {
-
-    // Ищем параметр справки.
-    for (int i = 1; i < argc; i++)
-        if (string(argv[i]) == "-h")
-            return false;
-
-    // Проверяем количество входных параметров.
-    if (argc != 5)
+                double& squareSize, mono_cli::CaptureOptions& capture) {
+    vector<string> positional;
+    for (int i = 1; i < argc; ++i) {
+        if (string(argv[i]).find("--") == 0) {
+            if (!mono_cli::captureOption(i, argc, argv, capture))
+                return false;
+        } else {
+            positional.push_back(argv[i]);
+        }
+    }
+    if (positional.size() != 4)
         return false;
-
-    cameraFile = argv[1];
-
-    patternRows = (int) strtol(argv[2], NULL, 10);
-    if (patternRows == 0 || errno == ERANGE) return false;
-
-    patternCols = (int) strtol(argv[3], NULL, 10);
-    if (patternCols == 0 || errno == ERANGE) return false;
-
-    squareSize = strtod(argv[4], NULL);
-    if (squareSize == 0 || errno == ERANGE) return false;
-
-    return true;
+    cameraFile = positional[0];
+    return mono_cli::integer(positional[1], patternRows, 3) &&
+           mono_cli::integer(positional[2], patternCols, 3) &&
+           mono_cli::number(positional[3], squareSize) && squareSize > 0;
 }
 
 void printUsage(const char *execName) {
 
-    cerr << "Usage: " << execName << " cameraFile patternRows patternCols squareSize (-h for help)" << endl;
+    cout << "Usage: " << execName << " camera.xml rows cols square_size [options]\n"
+         << "rows/cols count SQUARES, not inner corners. square_size is in meters.\n"
+         << "  --camera 0|/dev/videoN  Camera source (default: 0)\n"
+         << "  --video PATH           Video file or image sequence pattern\n"
+         << "  --headless             Do not create GUI windows\n"
+         << "  --max-frames N         Stop after N frames\n"
+         << "  --diagnostics          Print OpenCV GUI build info and session variables\n"
+         << "  -h, --help             Show this help\n";
 }
 
-bool readFrame(VideoCapture& cap, Mat& frame) {
-
-    const int maxAttempts = 30;
-
-    for (int attempt = 0; attempt < maxAttempts; attempt++) {
-
-        if (cap.read(frame) && !frame.empty())
-            return true;
-
-        frame.release();
-        this_thread::sleep_for(chrono::milliseconds(20));
+int main(int argc, char* argv[]) {
+    try {
+        return runMonoSLAM(argc, argv);
+    } catch (const exception& error) {
+        cerr << "MonoSLAM failed: " << error.what() << endl;
+        return 1;
     }
-
-    return false;
 }

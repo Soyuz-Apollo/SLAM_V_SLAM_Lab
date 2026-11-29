@@ -1,0 +1,28 @@
+FROM ubuntu:24.04 AS build
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential cmake libopencv-dev python3 xvfb xauth \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+ARG BUILD_JOBS=2
+RUN cmake -S . -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+    && cmake --build /build --parallel ${BUILD_JOBS} \
+    && ctest --test-dir /build --output-on-failure \
+    && xvfb-run -a python3 tests/integration_test.py \
+       /build/bin/calibration /build/bin/monoslam /build/bin/monoslam_test_data /tmp/gui-test --gui \
+    && cmake --install /build --prefix /install
+
+FROM ubuntu:24.04 AS runtime
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    libopencv-calib3d-dev libopencv-highgui-dev libopencv-videoio-dev python3 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /install/bin/ /usr/local/bin/
+COPY --from=build /build/bin/monoslam_test_data /opt/monoslam/tests/generate_test_data
+COPY tests/integration_test.py /opt/monoslam/tests/integration_test.py
+COPY --chmod=755 tests/smoke-test.sh /usr/local/bin/monoslam-self-test
+RUN mkdir /work && chown 1000:1000 /work
+ENV QT_QPA_PLATFORM=xcb QT_X11_NO_MITSHM=1 HOME=/tmp
+USER 1000:1000
+WORKDIR /work
+CMD ["monoslam", "--help"]
