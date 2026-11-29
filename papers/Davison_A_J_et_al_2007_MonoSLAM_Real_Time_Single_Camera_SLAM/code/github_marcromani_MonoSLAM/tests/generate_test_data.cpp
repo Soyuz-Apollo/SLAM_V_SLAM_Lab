@@ -42,11 +42,15 @@ int main(int argc, char* argv[]) {
         if (!cv::imwrite(directory + cv::format("/frame_%03d.png", view), image))
             return 1;
     }
+    for (int view = 18; view < 22; ++view)
+        cv::imwrite(directory + cv::format("/frame_%03d.png", view),
+                    cv::Mat::zeros(size, CV_8UC3));
     cv::imwrite(directory + "/blank_000.png", cv::Mat::zeros(size, CV_8UC3));
     cv::FileStorage fs(directory + "/reference.xml", cv::FileStorage::WRITE);
     fs << "Image_Size" << size;
     fs << "Intrinsic_Matrix" << K;
     fs << "Distortion_Coefficients" << distortion;
     fs.release();
-    std::cout << "Generated 18 synthetic checkerboard views and a reference calibration." << std::endl;
+    std::cout << "Generated 18 checkerboard views, 4 occluded frames and a reference calibration."
+              << std::endl;
 }

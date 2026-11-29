@@ -264,11 +264,6 @@ void Map::update(const Mat& gray, Mat& frame) {
         int u, v;
         Mat templ = camera.warpPatch(p, n, view1, patch1, R1, t1, R2, t2, u, v);
 
-        // Показываем деформированный шаблон в предсказанной позиции признака.
-        Mat colorTempl;
-        cvtColor(templ, colorTempl, COLOR_GRAY2RGB);
-        drawTemplate(frame, colorTempl, inviewPos[i], u, v);
-
         // Если шаблон пустой, признак слишком далеко или фактически не виден.
         if (templ.empty()) {
 
@@ -277,6 +272,11 @@ void Map::update(const Mat& gray, Mat& frame) {
             failedIndices.push_back(idx);
 
         } else {
+
+            // Пустой шаблон нельзя передавать в cvtColor или matchTemplate.
+            Mat colorTempl;
+            cvtColor(templ, colorTempl, COLOR_GRAY2RGB);
+            drawTemplate(frame, colorTempl, inviewPos[i], u, v);
 
             // Строим прямоугольную область, внутри которой ищем шаблон.
             Rect roi = getBoundingBox(ellipses[i], gray.size());
@@ -290,6 +290,15 @@ void Map::update(const Mat& gray, Mat& frame) {
             roi.y = y0;
             roi.width = x1 - x0 + 1;
             roi.height = y1 - y0 + 1;
+
+            if (roi.width < templ.cols || roi.height < templ.rows ||
+                roi.x < 0 || roi.y < 0 ||
+                roi.x + roi.width > gray.cols || roi.y + roi.height > gray.rows) {
+                feature->matchingFails++;
+                failedInviewIndices.push_back(i);
+                failedIndices.push_back(idx);
+                continue;
+            }
 
             Mat image = gray(roi);
 
@@ -921,11 +930,16 @@ void Map::removeBadFeatures(const vector<int>& failedInviewIndices, const vector
     removeIndices(features, badFeaturesVecIndices);
     removeIndices(inviewPos, badFeaturesPosIndices);
 
-    Mat x_Features = x(Rect(0, 13, 1, x.rows - 13));
-    Mat P_Features = P(Rect(13, 13, x.rows - 13, x.rows - 13));
+    if (badFeaturesVecIndices.empty())
+        return;
 
-    x_Features = removeRows(x_Features, badFeaturesVecIndices, 3);
-    P_Features = removeRowsCols(P_Features, badFeaturesVecIndices, 3);
+    // Удаляем из полной P также взаимные ковариации с камерой и другими точками.
+    vector<int> stateRows;
+    for (int index : badFeaturesVecIndices)
+        for (int component = 0; component < 3; ++component)
+            stateRows.push_back(13 + 3 * index + component);
+    x = removeRows(x, stateRows, 1);
+    P = removeRowsCols(P, stateRows, 1);
 }
 
 /*

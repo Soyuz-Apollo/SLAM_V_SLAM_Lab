@@ -62,6 +62,12 @@ def main():
          *mode], success=False, contains="does not match calibration")
     run([monoslam, output, 8, 8, 0.0335, "--video", work / "frame_%03d.png",
          "--max-frames", 8, *mode], contains="tracking updates: 7")
+    loss_output = run(
+        [monoslam, output, 8, 8, 0.0335, "--video", work / "frame_%03d.png",
+         "--max-frames", 22, *mode], contains="tracking updates: 21",
+    )
+    if "Tracking lost: no matched features" not in loss_output:
+        raise AssertionError("Complete occlusion must report tracking loss")
     run([monoslam, work / "reference.xml", 9, 9, 0.0335,
          "--video", work / "frame_%03d.png", "--max-frames", 1, *mode],
         success=False, contains="Map not initialized")

@@ -167,6 +167,7 @@ int runMonoSLAM(int argc, char *argv[]) {
     cout << "Map initialized with " << map.features.size() << " features." << endl;
 
     chrono::time_point<clock_> t1;
+    bool trackingWasLost = false;
 
     for (;;) {
         if (capture.maxFrames && frameCount >= capture.maxFrames)
@@ -199,6 +200,18 @@ int runMonoSLAM(int argc, char *argv[]) {
         map.predict(dt);
         map.update(gray, frame);
         ++trackingFrames;
+        const bool trackingLost = map.numVisibleFeatures == 0;
+        if (trackingLost && !trackingWasLost) {
+            cerr << "Tracking lost: no matched features. Pose is not visually corrected. "
+                    "This implementation does not add new map points; if all features "
+                    "are removed, restart with the checkerboard to initialize a new map." << endl;
+        } else if (!trackingLost && trackingWasLost) {
+            cout << "Tracking recovered." << endl;
+        }
+        trackingWasLost = trackingLost;
+        if (trackingLost && !capture.headless)
+            putText(frame, "TRACKING LOST: no matched features", Point(10, 25),
+                    FONT_HERSHEY_SIMPLEX, 0.55, Scalar(0, 0, 255), 1);
 
         if (!capture.headless)
             imshow(window, frame);

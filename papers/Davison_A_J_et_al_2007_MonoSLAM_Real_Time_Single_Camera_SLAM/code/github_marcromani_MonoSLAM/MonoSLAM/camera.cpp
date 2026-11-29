@@ -1,3 +1,6 @@
+#include <cmath>
+#include <limits>
+
 #include "opencv2/imgproc/imgproc.hpp"
 
 #include "camera.hpp"
@@ -53,14 +56,31 @@ Mat Camera::warpPatch(const Mat& p, const Mat& n, const Mat& view1, const Rect& 
                       const Mat& R1, const Mat& t1, const Mat& R2, const Mat& t2,
                       int& u, int& v) {
 
+    u = v = 0;
+    if (view1.empty() || patch1.width <= 0 || patch1.height <= 0 ||
+        (patch1 & Rect(0, 0, view1.cols, view1.rows)) != patch1)
+        return Mat();
+
+    Mat H = computeHomography(p, n, K, R1, t1, R2, t2);
+    if (!checkRange(H))
+        return Mat();
+
+    const int x = patch1.x + patch1.width / 2;
+    const int y = patch1.y + patch1.height / 2;
+    Mat centerProj = H * (Mat_<double>(3, 1) << x, y, 1);
+    const double scale = centerProj.at<double>(2, 0);
+    if (!std::isfinite(scale) || std::abs(scale) < 1e-12)
+        return Mat();
+    centerProj /= scale;
+    if (!checkRange(centerProj, true, nullptr, std::numeric_limits<int>::min() / 4.0,
+                                             std::numeric_limits<int>::max() / 4.0))
+        return Mat();
+
     // Чёрный фон.
     Mat black(view1.rows, view1.cols, view1.type(), Scalar(0));
 
     // Копируем исходный патч на чёрный фон.
     view1(patch1).copyTo(black(patch1));
-
-    // Считаем матрицу гомографии между первым и вторым видами.
-    Mat H = computeHomography(p, n, K, R1, t1, R2, t2);
 
     // Применяем гомографию.
     Mat warped;
@@ -73,14 +93,9 @@ Mat Camera::warpPatch(const Mat& p, const Mat& n, const Mat& view1, const Rect& 
     // По бинарной маске обрезаем перенесённое изображение до области патча.
     Mat points;
     findNonZero(binary, points);
+    if (points.empty())
+        return Mat();
     Rect patchBox = boundingRect(points);
-
-    // Считаем проекцию центра патча.
-    int x = patch1.x + patch1.width / 2;
-    int y = patch1.y + patch1.height / 2;
-
-    Mat centerProj = H * (Mat_<double>(3, 1) << x, y, 1);
-    centerProj /= centerProj.at<double>(2, 0);
 
     u = centerProj.at<double>(0, 0) - patchBox.x;
     v = centerProj.at<double>(1, 0) - patchBox.y;
