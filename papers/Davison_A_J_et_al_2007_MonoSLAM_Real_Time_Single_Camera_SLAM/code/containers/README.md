@@ -1,5 +1,10 @@
 # Контейнер MonoSLAM для Ubuntu
 
+Для **авторской SceneLib с добавлением новых 3D-точек** используется отдельный
+[Dockerfile.original](Dockerfile.original). Сборка, тесты и запуск:
+[инструкция SceneLib](../legacy/UBUNTU.md#6-docker).
+Ниже описан контейнер прежней сторонней реализации, не авторского движка.
+
 Реализация: `../github_marcromani_MonoSLAM`. Dockerfile: [Dockerfile.marcromani](Dockerfile.marcromani). Полная инструкция и диагностика ошибки Абдулы: [UBUNTU.md](../UBUNTU.md).
 
 Из папки реализации:

@@ -1,4 +1,5 @@
 // This is vxl/VNL/numeric_traits.cxx
+// SLAM_V_SLAM_Lab port 2026-11-29: definitions paired with C++14 declarations.
 #ifdef VCL_NEEDS_PRAGMA_INTERFACE
 #pragma implementation
 #endif
@@ -12,7 +13,7 @@
 #include <VNL/numerictraits.h>
 #include <complex>
 
-#ifdef _WIN32
+#if defined(_WIN32) || __cplusplus >= 201103L
 
 #ifndef NO_STD_BOOL
 const bool VNL::NumericTraits<bool>::zero = 0;
@@ -48,7 +49,7 @@ const unsigned long VNL::NumericTraits<unsigned long>::one = 1L;
 
 #endif
 
-#if _WIN32
+#if defined(_WIN32) || __cplusplus >= 201103L
 
 const float VNL::NumericTraits<float>::zero = 0.0F;
 const float VNL::NumericTraits<float>::one = 1.0F;

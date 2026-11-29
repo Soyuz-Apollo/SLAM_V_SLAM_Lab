@@ -342,6 +342,21 @@ dqomegadt_by_domega(const VW::Vector3D &omega,
 			 omega.GetY() * omega.GetY() + 
 			 omega.GetZ() * omega.GetZ());
 
+  // Analytic small-angle limit: the original expressions divide by |omega|.
+  if (omegamod * fabs(delta_t) < 1e-6) {
+    const double h = delta_t / 2.0;
+    const double h3 = h * h * h;
+    const double w[3] = {omega.GetX(), omega.GetY(), omega.GetZ()};
+    for (int j = 0; j < 3; ++j) {
+      dqomegadt_by_domega.Put(0, j,
+        -h*h*w[j] * (1.0 - h*h*omegamod*omegamod/6.0));
+      for (int i = 0; i < 3; ++i)
+        dqomegadt_by_domega.Put(i+1, j,
+          (i == j ? h - h3*omegamod*omegamod/6.0 : 0.0) - h3*w[i]*w[j]/3.0);
+    }
+    return;
+  }
+
   // Use generic ancillary functions to calculate components of Jacobian
   dqomegadt_by_domega.Put(0, 0, 
 			  dq0_by_domegaA(omega.GetX(), omegamod, delta_t));

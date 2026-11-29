@@ -36,7 +36,6 @@
 
 // Local
 #include "nonoverlappingregion.h"
-#include "threeddraw.h"
 #include "monoslam.h"
 #include "model_creators.h"
 #include "models_wideangle.h"

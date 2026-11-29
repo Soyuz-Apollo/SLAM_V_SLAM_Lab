@@ -1,4 +1,5 @@
 // This is vxl/VNL/math.cxx
+// SLAM_V_SLAM_Lab port 2026-11-29: portable std::isfinite/std::isinf.
 #ifdef VCL_NEEDS_PRAGMA_INTERFACE
 #pragma implementation
 #endif
@@ -147,13 +148,13 @@ bool VNL::IsNaN(long double x) {
 #if !defined(VNL_HAS_NO_FINITE)
 /** Return true if x is neither NaN nor Inf.
 */
-bool VNL::IsFinite(float x) { return finitef(x) != 0; }
+bool VNL::IsFinite(float x) { return std::isfinite(x); }
 /** Return true if x is neither NaN nor Inf.
 */
-bool VNL::IsFinite(double x) { return finite(x) != 0; }
+bool VNL::IsFinite(double x) { return std::isfinite(x); }
 /** Return true if x is neither NaN nor Inf.
 */
-bool VNL::IsFinite(long double x) { return finite(x) != 0; }
+bool VNL::IsFinite(long double x) { return std::isfinite(x); }
 #else
 // Assume IEEE floating point number representation
 bool VNL::IsFinite(float x) { return !bMe(&x,0x7f800000L,sz_f) && bMp(&x,0x7fffffffL,sz_f) != 0x7f7fffffL; }
@@ -169,13 +170,13 @@ bool VNL::IsFinite(long double x) {
 #if !defined(VNL_HAS_NO_FINITE)
 /** Return true if x is inf.
 */
-bool VNL::IsInf(float x) { return !finitef(x) && !isnan(x); }
+bool VNL::IsInf(float x) { return std::isinf(x); }
 /** Return true if x is inf.
 */
-bool VNL::IsInf(double x) { return !finite(x) && !isnan(x); }
+bool VNL::IsInf(double x) { return std::isinf(x); }
 /** Return true if x is inf.
 */
-bool VNL::IsInf(long double x) { return !finite(x) && !isnan(x); }
+bool VNL::IsInf(long double x) { return std::isinf(x); }
 #else
 // Assume IEEE floating point number representation
 bool VNL::IsInf(float x) {return(bMe(&x,0x7f800000L,sz_f)&&!bMp(&x,0x007fffffL,sz_f))||bMp(&x,0x7fffffffL,sz_f)==0x7f7fffffL;}

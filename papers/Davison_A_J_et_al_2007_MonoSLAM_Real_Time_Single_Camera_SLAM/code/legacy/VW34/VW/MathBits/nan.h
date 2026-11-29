@@ -28,7 +28,7 @@
 #ifndef _nan_h_
 #define _nan_h_
 
-#include <math.h>
+#include <cmath>
 #include <float.h>
 
 namespace VW {
@@ -37,7 +37,7 @@ namespace VW {
 		#ifdef _WIN32
 		return _isnan(x) ? true :false;
 		#else
-		return isnan(x) ? true :false;
+		return std::isnan(x);
 		#endif
 	}
 
@@ -46,7 +46,7 @@ namespace VW {
 		#ifdef _WIN32
 		return _finite(x) ? true :false;
 		#else
-		return finite(x) ? true :false;
+		return std::isfinite(x);
 		#endif
 	}
         const double NaN=0.0/0.0;

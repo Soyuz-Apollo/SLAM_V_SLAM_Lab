@@ -1,0 +1,26 @@
+FROM ubuntu:24.04 AS build
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential cmake libopencv-dev python3 xvfb xauth \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+ARG BUILD_JOBS=2
+RUN cmake -S . -B /build -DCMAKE_BUILD_TYPE=Release \
+    && cmake --build /build --parallel ${BUILD_JOBS} \
+    && ctest --test-dir /build --output-on-failure \
+    && xvfb-run -a python3 tests/test_runner.py \
+       /build/bin/monoslam-original /build/bin/original_test_data --gui
+
+FROM ubuntu:24.04 AS runtime
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    libopencv-calib3d-dev libopencv-highgui-dev libopencv-videoio-dev python3 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /build/bin/monoslam-original /usr/local/bin/
+COPY --from=build /src/ /opt/monoslam-original/source/
+COPY MonoSLAMGlow/monoslam_state.ini MonoSLAMGlow/known_patch*.pgm /opt/monoslam-original/
+RUN mkdir /work && chown 1000:1000 /work
+ENV QT_QPA_PLATFORM=xcb QT_X11_NO_MITSHM=1 HOME=/tmp
+USER 1000:1000
+WORKDIR /work
+CMD ["monoslam-original", "--help"]

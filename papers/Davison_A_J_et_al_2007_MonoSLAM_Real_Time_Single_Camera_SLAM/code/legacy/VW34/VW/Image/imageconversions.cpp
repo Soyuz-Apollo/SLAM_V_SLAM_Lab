@@ -20,6 +20,7 @@
  */
  
 #include <iostream>
+#include <cstring>
 
 #include "imageconversions.h"
 
@@ -879,7 +880,7 @@ void ImageConversions::YUV422Buffer_to_VWImage(char *input_buffer,
     }
 
     for (unsigned int row=0;row<new_height;row++) {
-      if (VERBOSE) cerr << "   Start "<<row<<" ("<<int(source)<<","<<int(dest)<<")." << endl;
+      if (VERBOSE) cerr << "   Start "<<row<<" ("<<static_cast<const void*>(source)<<","<<static_cast<const void*>(dest)<<")." << endl;
       for (unsigned int column=0;column<(new_width/2);column++) { // NB: 2 at a time
 	// read the raw buffer
 	u0 = static_cast<unsigned char>(*(source-1));
@@ -921,7 +922,7 @@ void ImageConversions::YUV422Buffer_to_VWImage(char *input_buffer,
 	*dest=0;  dest++;// Set alpha to zero
       }
       source+=rowskip;
-      if (VERBOSE) cerr << "   Done "<<row<<" ("<<int(source)<<","<<int(dest)<<")." << endl;
+      if (VERBOSE) cerr << "   Done "<<row<<" ("<<static_cast<const void*>(source)<<","<<static_cast<const void*>(dest)<<")." << endl;
     }
      if (VERBOSE) cerr << "Done copying." << endl;
   } else {

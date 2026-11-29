@@ -116,6 +116,7 @@ template ParameterParser::ParameterParser (string, const string[], unsigned int[
 template ParameterParser::ParameterParser (string, const string[],
 					       unsigned char[],
 					       unsigned int, string);
+template<> void ParameterParser::Extract(const string[], string[], unsigned int) const;
 template ParameterParser::ParameterParser (string, const string[], string[],
 					       unsigned int, string);
 

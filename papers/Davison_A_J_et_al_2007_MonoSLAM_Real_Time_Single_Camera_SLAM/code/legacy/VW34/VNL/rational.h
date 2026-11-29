@@ -1,4 +1,5 @@
 // This is ./vxl/VNL/rational.h
+// SLAM_V_SLAM_Lab port 2026-11-29: complex norm without libc++ abs ambiguity.
 #ifndef vnl_rational_h_
 #define vnl_rational_h_
 
@@ -487,8 +488,8 @@ inline bool vnl_math_isnan(std::complex<Rational> const& z)
   { return vnl_math_isnan(std::real(z)) || vnl_math_isnan(std::imag(z)); }
 inline bool vnl_math_isfinite(std::complex<Rational> const& z)
   { return vnl_math_isfinite(std::real(z)) && vnl_math_isfinite(std::imag(z)); }
-inline Rational vnl_math_squared_magnitude(std::complex<Rational> const& z) { return std::norm(z); }
-inline Rational vnl_math_abs(std::complex<Rational> const& z) { return std::sqrt(std::norm(z)); }
+inline Rational vnl_math_squared_magnitude(std::complex<Rational> const& z) { return z.real()*z.real() + z.imag()*z.imag(); }
+inline Rational vnl_math_abs(std::complex<Rational> const& z) { return std::sqrt(vnl_math_squared_magnitude(z)); }
 inline std::complex<Rational> vnl_math_sqr(std::complex<Rational> const& z) { return z*z; }
 inline std::ostream& operator<< (std::ostream& s, std::complex<Rational> const& z) {
   return s << '(' << z.real() << "," << z.imag() << ')'; }

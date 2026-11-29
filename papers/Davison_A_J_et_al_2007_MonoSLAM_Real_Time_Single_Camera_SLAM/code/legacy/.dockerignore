@@ -1,0 +1,13 @@
+**/.DS_Store
+**/CVS
+**/Docs
+**/CMakeFiles
+**/__pycache__
+**/*.pyc
+**/*.o
+**/*.a
+build
+glow_104
+*.md
+!PROVENANCE.md
+mac_camera*.xml

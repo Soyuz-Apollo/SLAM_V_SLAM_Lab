@@ -63,7 +63,7 @@ void ImageCopy(const ImageMono<float> &im,
     imr = im.GetROIRowStart(r);
     resr = res.GetROIRowStart(r);
     for (int c=0; c<w; c++, imr++) {
-      if (finite(imr->y)) 
+      if (std::isfinite(imr->y))
 	resr++->Set(VW::ImageConversions::CLIPVALUE(int(imr->y + 0.5f)));
       else
 	resr++->Set(0);
@@ -221,19 +221,19 @@ void ImageCopy(const ImageRGB<float> &im,
     imr = im.GetROIRowStart(r);
     resr = res.GetROIRowStart(r);
     for (int c=0; c<w; c++, imr++, resr++) {
-      if (finite(imr->r)) 
+      if (std::isfinite(imr->r))
 	resr->r = VW::ImageConversions::CLIPVALUE(int(imr->r + 0.5f));
       else resr->r = 0;
 
-      if (finite(imr->g)) 
+      if (std::isfinite(imr->g))
 	resr->g = VW::ImageConversions::CLIPVALUE(int(imr->g + 0.5f));
       else resr->g = 0;
 
-      if (finite(imr->b)) 
+      if (std::isfinite(imr->b))
 	resr->b = VW::ImageConversions::CLIPVALUE(int(imr->b + 0.5f));
       else resr->b = 0;
 
-      if (finite(imr->alpha)) 
+      if (std::isfinite(imr->alpha))
 	resr->alpha = VW::ImageConversions::CLIPVALUE(int(imr->alpha + 0.5f));
       else resr->alpha = 0;
     }

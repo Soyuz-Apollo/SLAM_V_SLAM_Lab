@@ -1,4 +1,5 @@
 // This is vxl/VNL/numeric_traits.h
+// SLAM_V_SLAM_Lab port 2026-11-29: out-of-class constants for standard C++14.
 #ifdef _WIN32
 #pragma warning(disable:4275) // disable C4275 warning
 #endif
@@ -38,7 +39,7 @@
 #ifdef STATIC_CONST_INIT
 #  undef STATIC_CONST_INIT
 #endif
-#ifdef _WIN32
+#if defined(_WIN32) || __cplusplus >= 201103L
 #  define STATIC_CONST_INIT(x) /* = x */
 #else
 #  define STATIC_CONST_INIT(x) = x

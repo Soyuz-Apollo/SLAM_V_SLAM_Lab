@@ -1,4 +1,5 @@
 // This is ./vxl/VNL/bignum.h
+// SLAM_V_SLAM_Lab port 2026-11-29: complex norm without libc++ abs ambiguity.
 #ifndef vnl_bignum_h_
 #define vnl_bignum_h_
 
@@ -436,8 +437,8 @@ struct ComplexTraits<BigNum>
 
 inline bool IsNaN(std::complex<BigNum> const& ) { return false; }
 inline bool IsFinite(std::complex<BigNum> const&) { return true; }
-inline BigNum SquaredMagnitude(std::complex<BigNum> const& z) { return std::norm(z); }
-inline BigNum Abs(std::complex<BigNum> const& z) { return std::sqrt(std::norm(z)); }
+inline BigNum SquaredMagnitude(std::complex<BigNum> const& z) { return z.real()*z.real() + z.imag()*z.imag(); }
+inline BigNum Abs(std::complex<BigNum> const& z) { return std::sqrt(SquaredMagnitude(z)); }
 inline std::complex<BigNum> Sqr(std::complex<BigNum> const& z) { return z*z; }
 inline std::ostream& operator<<(std::ostream& s, std::complex<BigNum> const& z) {
   return s << '(' << z.real() << "," << z.imag() << ')'; }

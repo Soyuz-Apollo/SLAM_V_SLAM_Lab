@@ -28,7 +28,7 @@
 #include "internal_measurement.h"
 #include "feature.h"
 #include "init_feature.h"
-#include "vector.h"
+#include <vector>
 
 class Settings;
 
