@@ -1,5 +1,7 @@
 # Реализации MonoSLAM
 
+Краткие команды обновления, сборки и запуска: [памятка для Абдулы и участников лаборатории](UBUNTU_QUICKSTART.md).
+
 Для `github_marcromani_MonoSLAM` добавлены актуальная [инструкция Ubuntu](UBUNTU.md), [контейнер](containers/README.md) и [отчёт проверок](containers/BUILD_VERIFICATION.md).
 
 | Каталог | Происхождение | Что перенесено |
