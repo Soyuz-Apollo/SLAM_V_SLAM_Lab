@@ -2,12 +2,30 @@
 
 ## Актуальные задания с 28 ноября 2026 года
 
+Дополнено 30 ноября 2026 года: сборка авторской MonoSLAM и начало изучения следующего алгоритма из плана чтения.
+
 Статус выполнения пока не уточнён. Ранее выданные задания сохранены ниже отдельным списком.
 
 ### Общие задачи для всех
 
 - [ ] Создать свою ветку в Git для работы над проектом.
-- [ ] Скомпилировать MonoSLAM.
+- [ ] Собрать новую подготовленную версию MonoSLAM: **авторскую SceneLib 1.0** из `code/legacy/`, а не прежнюю стороннюю реализацию `github_marcromani_MonoSLAM`. Инструкции: [Ubuntu](papers/Davison_A_J_et_al_2007_MonoSLAM_Real_Time_Single_Camera_SLAM/code/legacy/UBUNTU.md), [macOS](papers/Davison_A_J_et_al_2007_MonoSLAM_Real_Time_Single_Camera_SLAM/code/legacy/MACOS.md).
+- [ ] Выполнить автоматические тесты и запустить авторскую последовательность `TestSeqMonoSLAM` по инструкции. Проверить, что карта пополняется новыми 3D-точками, а не остаётся только с четырьмя начальными точками.
+- [ ] В своей ветке сохранить краткий отчёт о сборке и запуске: ОС, команды, результат тестов, вывод `SUMMARY` и возникшие ошибки. Файлы сборки и сырые записи в Git не добавлять.
+- [ ] Начать изучение **SVO: Fast Semi-Direct Monocular Visual Odometry** (Forster, Pizzoli, Scaramuzza, 2014).
+
+### Следующий алгоритм: SVO
+
+Порядок взят из файла `edu_research_paper_plan.md` в папке `research papers` [на Яндекс Диске](https://disk.360.yandex.ru/d/IgLFLct2HZKq_Q). Список проверен 30 ноября 2026 года: MonoSLAM стоит в пункте 6, сразу за ним SVO в пункте 7.
+
+SVO выбран по этому порядку. Он позволяет перейти от фильтрационной оценки MonoSLAM к полупрямому подходу: оценке движения по яркостям пикселей с вероятностным уточнением глубины точек. Это **визуальная одометрия**, а не полноценная система SLAM с глобальным замыканием петель. Изучаем исходную работу 2014 года, не более позднюю SVO 2.0.
+
+- [ ] Прочитать аннотацию, введение и описание общей схемы SVO.
+- [ ] Разобраться, что означает «полупрямой» подход и как разделены оценка движения камеры и уточнение глубины точек.
+- [ ] Кратко сравнить MonoSLAM и SVO: какие данные используются, как представлены точки, как оценивается движение и добавляются новые точки.
+- [ ] Записать непонятные места и вопросы для следующей встречи. На этом этапе сборка SVO не требуется.
+
+Материалы: [статья SVO, PDF авторов](https://rpg.ifi.uzh.ch/docs/ICRA14_Forster.pdf), [авторский репозиторий `uzh-rpg/rpg_svo`](https://github.com/uzh-rpg/rpg_svo).
 
 ### Ярослав Олегович
 
@@ -91,6 +109,9 @@
 ## Материалы
 
 - [Статья MonoSLAM и русский перевод](papers/Davison_A_J_et_al_2007_MonoSLAM_Real_Time_Single_Camera_SLAM/README.md).
+- [Авторская MonoSLAM / SceneLib 1.0: сборка, запуск и проверки](papers/Davison_A_J_et_al_2007_MonoSLAM_Real_Time_Single_Camera_SLAM/code/legacy/README.md).
+- [План чтения `edu_research_paper_plan.md` и коллекция статей](https://disk.360.yandex.ru/d/IgLFLct2HZKq_Q).
+- [SVO: Fast Semi-Direct Monocular Visual Odometry, 2014, PDF](https://rpg.ifi.uzh.ch/docs/ICRA14_Forster.pdf).
 - [EuRoC MAV Dataset](datasets/EuRoC_MAV.md).
 - [TUM VI Dataset](datasets/TUM_VI.md).
 - [OpenLORIS-Scene Dataset](datasets/OpenLORIS_Scene.md).
