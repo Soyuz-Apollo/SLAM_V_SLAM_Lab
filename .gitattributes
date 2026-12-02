@@ -1,0 +1,3 @@
+# SceneLib's historical settings parser treats CR as part of a value.
+# Keep INI files readable when this repository is checked out on Windows.
+*.ini text eol=lf
