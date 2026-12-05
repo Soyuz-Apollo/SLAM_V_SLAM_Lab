@@ -21,18 +21,18 @@ typedef chrono::duration<double, ratio<1, 1>> seconds_;
 typedef chrono::high_resolution_clock clock_;
 
 bool getOptions(int argc, char *argv[], string& cameraFile, int& patternRows, int& patternCols,
-                double& squareSize);
+                double& squareSize, string& videoSource);
 void printUsage(const char *execName);
 
 bool readFrame(VideoCapture& cap, Mat& frame);
 
 int main(int argc, char *argv[]) {
 
-    string cameraFile;
+    string cameraFile, videoSource;
     int patternRows, patternCols;
     double squareSize;
 
-    if (!getOptions(argc, argv, cameraFile, patternRows, patternCols, squareSize)) {
+    if (!getOptions(argc, argv, cameraFile, patternRows, patternCols, squareSize, videoSource)) {
 
         printUsage(argv[0]);
         return -1;
@@ -77,7 +77,12 @@ int main(int argc, char *argv[]) {
                        });
 
     // Инициализируем устройство видеопотока.
-    VideoCapture cap(0);
+    VideoCapture cap;
+
+    if (videoSource.empty())
+        cap.open(0);
+    else
+        cap.open(videoSource, CAP_FFMPEG);
 
     if (!cap.isOpened()) {
 
@@ -158,7 +163,7 @@ int main(int argc, char *argv[]) {
 }
 
 bool getOptions(int argc, char *argv[], string& cameraFile, int& patternRows, int& patternCols,
-                double& squareSize) {
+                double& squareSize, string& videoSource) {
 
     // Ищем параметр справки.
     for (int i = 1; i < argc; i++)
@@ -166,7 +171,7 @@ bool getOptions(int argc, char *argv[], string& cameraFile, int& patternRows, in
             return false;
 
     // Проверяем количество входных параметров.
-    if (argc != 5)
+    if (argc != 5 && argc != 6)
         return false;
 
     cameraFile = argv[1];
@@ -180,12 +185,14 @@ bool getOptions(int argc, char *argv[], string& cameraFile, int& patternRows, in
     squareSize = strtod(argv[4], NULL);
     if (squareSize == 0 || errno == ERANGE) return false;
 
+    videoSource = (argc == 6) ? argv[5] : "";
+
     return true;
 }
 
 void printUsage(const char *execName) {
 
-    cerr << "Usage: " << execName << " cameraFile patternRows patternCols squareSize (-h for help)" << endl;
+    cerr << "Usage: " << execName << " cameraFile patternRows patternCols squareSize [videoSource] (-h for help)" << endl;
 }
 
 bool readFrame(VideoCapture& cap, Mat& frame) {
